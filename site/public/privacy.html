@@ -32,7 +32,7 @@
       <h2>What the service stores</h2>
       <ul>
         <li><b>Your account.</b> Your email address and sign-in sessions are handled by Clerk, our sign-in provider.</li>
-        <li><b>Your reading.</b> The stories written for you, your reading level, the words you looked up and the words you are treated as knowing, your answers to chapter questions, and your settings. This is stored on Cloudflare so that it follows you between devices.</li>
+        <li><b>Your reading.</b> The stories written for you, your reading level, the words you looked up and the words you are treated as knowing, which sentences you practised aloud, your answers to chapter questions, and your settings. This is stored on Cloudflare so that it follows you between devices.</li>
         <li><b>Illustrations</b> made for your chapters, stored the same way.</li>
         <li><b>Reports you send.</b> If you use “Report a problem”, we keep what you wrote and which chapter it was about.</li>
         <li><b>Backups.</b> A weekly copy of the database, kept for about three months.</li>
@@ -40,6 +40,9 @@
 
       <h2>What is sent to AI providers</h2>
       <p>To write your chapters, word lists, dictionary entries and illustrations, the service sends requests to AI models through OpenRouter. These contain your reading level, the interests you entered, the words you are learning and the story so far. They do not contain your name or email address.</p>
+
+      <h2>Your voice</h2>
+      <p>Shadowing practice can use your microphone, only when you tap a button for it. Recordings you make to compare yourself with the voice stay in your device's memory and are dropped when you move on; we never receive them. If you turn on the word check, your browser sends what you say to its own speech service, usually run by the browser's maker (such as Google, Apple or Microsoft). The recognised text is used on your device only; we do not receive or store it.</p>
 
       <h2>Usage data</h2>
       <p>We record how the service is used, with PostHog, hosted in the EU: signing in, screens opened, chapters requested and finished, your feedback on a chapter, how many words you looked up, question scores, features used, errors, and the cost and duration of each AI request. These records are linked to your account number, not your email address.</p>

@@ -176,9 +176,9 @@ describe("account API", () => {
 
   it("saves reading progress but never lets the app rewrite the story", async () => {
     // A device that has not received the glossary yet sends an empty one, plus one word it looked up itself.
-    await call("alice", "PUT", `/chapters/${chapterId}`, { finished: true, feedback: "hard", lookedUp: ["kirje"], title: "HACKED", glossary: { uusi: { lemma: "uusi", tr: "new", note: "" } }, glossaryPending: true });
+    await call("alice", "PUT", `/chapters/${chapterId}`, { finished: true, feedback: "hard", lookedUp: ["kirje"], shadowed: ["0.0"], title: "HACKED", glossary: { uusi: { lemma: "uusi", tr: "new", note: "" } }, glossaryPending: true });
     const ch = (await call("alice", "GET", "/state")).json.chapters[0].data;
-    expect(ch).toMatchObject({ finished: true, feedback: "hard", lookedUp: ["kirje"], title: "Luku 1", glossaryPending: false });
+    expect(ch).toMatchObject({ finished: true, feedback: "hard", lookedUp: ["kirje"], shadowed: ["0.0"], title: "Luku 1", glossaryPending: false });
     expect(Object.keys(ch.glossary).sort()).toEqual(["kirjeen", "liisa", "löytää", "uusi"]);
   });
 

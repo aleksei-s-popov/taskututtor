@@ -46,6 +46,14 @@ in your browser; the key is sent only to the provider you chose.
   after tapping a word). The sentence being read is highlighted. By default the player stops after
   every sentence and waits for you — ▶ moves on, 🔁 repeats, ⏮ ⏭ step back and forward. You can
   switch to automatic pauses of 2, 4 or 8 seconds and change the speed. Tapping a word pauses it.
+- **Shadowing:** tap **Shadowing** above the text (or after tapping a word) to speak together with
+  the voice. Each phrase goes through four steps: *Listen*, *Together* (speak along with the text),
+  *Shadow* (speak along with the text hidden) and *Solo* (say it alone). The first three run by
+  themselves; long sentences are cut into short phrases. In Solo you can **Record and compare**
+  yourself with the voice, or have your browser **Check my words**, which also points out long and
+  short sounds (*tuli* / *tuuli*). Recordings stay in memory on your device and are never saved. The
+  word check is off until you agree to it, because the browser sends your speech to its own speech
+  service. The app remembers which sentences you have practised. Headphones help.
 - **Finish a chapter:** at the end, say whether it was **Too easy**, **Just right** or **Too hard**.
   The app shows how many words you needed and how your level moved, then writes the next chapter
   to match.
@@ -118,10 +126,11 @@ at the YKI intermediate test (B1):
 - each chapter ends with three test-style multiple-choice comprehension questions in Finnish, and
   your score feeds into the difficulty adjustment;
 - the home screen shows a **Road to YKI** bar: progress from beginner to B1;
-- **Listen sentence by sentence** reads the text aloud at your pace for listening practice.
+- **Listen sentence by sentence** reads the text aloud at your pace for listening practice;
+- **Shadowing** trains pronunciation and rhythm by speaking along with the voice.
 
-The app trains reading, vocabulary and listening. YKI also tests writing and speaking, which it
-does not cover.
+The app trains reading, vocabulary, listening and pronunciation. YKI also tests writing and free
+speaking, which it does not cover.
 
 ## How stories stay on track
 

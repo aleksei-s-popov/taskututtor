@@ -125,7 +125,7 @@ Set `POSTHOG_HOST` / `VITE_POSTHOG_HOST` only if your project is not on `https:/
 | `screen_viewed` | app | which screens are used |
 | `chapter_requested`, `chapter_ready`, `chapter_request_failed` | app | demand, and how long readers wait |
 | `chapter_finished` | app | feedback, words looked up, question score, level change: the core learning loop |
-| `listening_started`, `illustration_requested` | app | feature use |
+| `listening_started`, `shadowing_started`, `shadowing_ended`, `illustration_requested` | app | feature use; for shadowing, how many sentences were practised |
 | errors (`$exception`) | app | crashes, with the screen they happened on |
 | `$ai_generation` | server | every AI call: model, tokens, cost in USD, latency, per reader (PostHog's LLM analytics) |
 | `chapter_generated`, `chapter_generation_failed` | server | what was written and what failed, by stage |

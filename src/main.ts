@@ -1,6 +1,7 @@
 import "@fontsource-variable/literata";
 import "@fontsource-variable/literata/wght-italic.css";
 import "./style.css";
+import { esc } from "./html";
 import { icon } from "./icons";
 import { cefr, finishChapter, ykiProgress, knownCount, learningWords, MAX_LEVEL, MIN_LEVEL, type ChapterResult } from "./adapt";
 import { aiDictionaryCard, friendlyError, generateChapter, generateGlossary, generateIllustration, lookupWord, type NewSeriesRequest } from "./ai";
@@ -9,6 +10,7 @@ import * as cloud from "./cloud";
 import { cacheCard, cachedCard, wiktionaryCard, type DictCard } from "./dict";
 import { compress, deleteImage, getImage, putImage } from "./images";
 import { sampleSeries } from "./sample";
+import * as shadow from "./shadow";
 import { applyChapter } from "./story";
 import { activeKey, arcLength, formKey, seriesNames, GLOSSARY_MODEL, IMAGE_MODELS, LOCAL_KEY, useStorage, load, MODELS, OR_MODELS, save, tokenize, type Chapter, type Feedback, type GlossEntry, type Series } from "./store";
 
@@ -72,10 +74,6 @@ const LEVELS: [number, string, string][] = [
 ];
 
 // ---------- helpers ----------
-
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-}
 
 function persist(): void {
   if (inCloud()) {
@@ -141,6 +139,7 @@ function applyAccount(): void {
   save(state);
   artCache.clear();
   view = homeView();
+  shadow.close();
   closeSheet();
   render();
   if (uid) void syncNow(true).then(() => (view.name === "onboard" && state.settings.onboarded ? go({ name: "library" }) : undefined));
@@ -159,6 +158,7 @@ function go(v: View): void {
   if (v.name !== view.name || v.name === "reader") track("screen_viewed", { screen: v.name });
   closeSheet();
   playerClose();
+  shadow.close();
   view = v;
   render();
   window.scrollTo(0, 0);
@@ -612,6 +612,7 @@ function readerView(): string {
     <figure class="art" id="art">${artHtml(ch)}</figure>
     <div class="reader-tools">
       <button class="btn small" data-act="player-open">${icon("volume", 18)} Listen sentence by sentence</button>
+      <button class="btn small" data-act="shadow-open" id="shadow-btn">${shadowLabel(ch)}</button>
     </div>
     <p class="hint" id="gloss-status">${glossHint(ch)}</p>
     <article class="text">
@@ -738,6 +739,45 @@ function playerClose(): void {
   player.idx = 0;
   document.querySelector(".s.speaking")?.classList.remove("speaking");
   renderPlayer();
+}
+
+// ---------- shadowing (speaking along) ----------
+
+function shadowLabel(ch: Chapter): string {
+  const done = ch.shadowed?.length ?? 0;
+  return `${icon("shadow", 18)} Shadowing${done ? ` · ${done}/${playerOrder(ch).length}` : ""}`;
+}
+
+/** Opens shadowing at a sentence, or where the reader left off. */
+function openShadow(from?: string): void {
+  const ch = currentChapter();
+  if (!ch || view.name !== "reader") return;
+  if (!("speechSynthesis" in window)) return toast("This browser can't read text aloud.");
+  const order = playerOrder(ch);
+  playerClose();
+  closeSheet();
+  track("shadowing_started", { chapter_number: view.idx + 1 });
+  shadow.open({
+    sentences: order.map((sid) => {
+      const [pi, si] = sid.split(".").map(Number);
+      return { sid, ...ch.paragraphs[pi][si] };
+    }),
+    from: from ?? order.find((sid) => !ch.shadowed?.includes(sid)) ?? order[0],
+    settings: state.settings,
+    rates: RATES,
+    onSettings: persist,
+    onSentence: (sid) => {
+      const now = currentChapter(); // syncing may have replaced the chapter object
+      if (!now || now.id !== ch.id || now.shadowed?.includes(sid)) return;
+      (now.shadowed ??= []).push(sid);
+      persist();
+      document.getElementById("shadow-btn")!.innerHTML = shadowLabel(now);
+    },
+    onClose: (sid, practised) => {
+      track("shadowing_ended", { sentences: practised });
+      document.querySelector(`.s[data-sid="${sid}"]`)?.scrollIntoView({ block: "center" });
+    },
+  });
 }
 
 // ---------- illustrations ----------
@@ -1044,6 +1084,7 @@ function sheetHtml(word: string, g: GlossEntry | null, status: string, showSente
     <div class="sheet-actions">
       <button class="btn small" data-act="speak" data-text="${esc(ctx.sentence.fi)}">${icon("volume", 18)} Listen</button>
       <button class="btn small" data-act="player-open">${icon("play", 16)} Play from here</button>
+      <button class="btn small" data-act="shadow-open">${icon("shadow", 18)} Shadowing</button>
       ${showSentence ? "" : `<button class="btn small" data-act="peek">Translate sentence</button>`}
       ${g && !g.name ? `<button class="btn small" data-act="know">I know this word</button>` : ""}
     </div>`;
@@ -1298,6 +1339,10 @@ document.addEventListener("click", (ev) => {
       playerPlay(from >= 0 ? from : player.active ? player.idx : 0);
       break;
     }
+    case "shadow-open":
+      // From the open word's sentence, or the one the player is on.
+      openShadow(sheetCtx?.sid ?? (player.active ? playerOrder(currentChapter()!)[player.idx] : undefined));
+      break;
     case "player-toggle":
       if (player.playing) playerPause();
       else playerPlay(player.done ? player.idx + 1 : player.idx);
