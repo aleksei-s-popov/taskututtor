@@ -48,7 +48,9 @@ in your browser; the key is sent only to the provider you chose.
   switch to automatic pauses of 2, 4 or 8 seconds and change the speed. Tapping a word pauses it.
 - **Shadowing:** tap **Shadowing** above the text (or after tapping a word) to speak together with
   the voice. Each phrase goes through four steps: *Listen*, *Together* (speak along with the text),
-  *Shadow* (speak along with the text hidden) and *Solo* (say it alone). The first three run by
+  *Shadow* (speak along with the text hidden) and *Solo* (say it alone). The voice waits
+  before each new phrase so you can read it first and tap any word you have forgotten; the
+  translation stays hidden until you ask. After you press play the first three steps run by
   themselves; long sentences are cut into short phrases. In Solo you can **Record and compare**
   yourself with the voice, or have your browser **Check my words**, which also points out long and
   short sounds (*tuli* / *tuuli*). Recordings stay in memory on your device and are never saved. The

@@ -25,7 +25,8 @@ self.addEventListener("fetch", (event) => {
 
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req)
+      // Ask the server every time: hosts let pages be reused for minutes, which hides a new release.
+      fetch(req, { cache: "no-cache" })
         .then(put)
         .catch(() => caches.match(req).then((hit) => hit || caches.match("./"))),
     );

@@ -3,7 +3,7 @@ import "@fontsource-variable/literata/wght-italic.css";
 import "./style.css";
 import { esc } from "./html";
 import { icon } from "./icons";
-import { cefr, finishChapter, ykiProgress, knownCount, learningWords, MAX_LEVEL, MIN_LEVEL, type ChapterResult } from "./adapt";
+import { cefr, finishChapter, forgetWord, ykiProgress, knownCount, learningWords, MAX_LEVEL, MIN_LEVEL, type ChapterResult } from "./adapt";
 import { aiDictionaryCard, friendlyError, generateChapter, generateGlossary, generateIllustration, lookupWord, type NewSeriesRequest } from "./ai";
 import { identify, initAnalytics, resetIdentity, track } from "./analytics";
 import * as cloud from "./cloud";
@@ -766,6 +766,15 @@ function openShadow(from?: string): void {
     settings: state.settings,
     rates: RATES,
     onSettings: persist,
+    isLooked: (word) => {
+      const now = currentChapter();
+      const g = now?.glossary[formKey(word)];
+      return !!g && now!.lookedUp.includes(g.lemma.toLowerCase());
+    },
+    onTranslate: (sid) => {
+      const now = currentChapter();
+      if (now) recordPeek(now, sid);
+    },
     onSentence: (sid) => {
       const now = currentChapter(); // syncing may have replaced the chapter object
       if (!now || now.id !== ch.id || now.shadowed?.includes(sid)) return;
@@ -1063,8 +1072,17 @@ function closeSheet(): void {
 
 function recordLookup(ch: Chapter, g: GlossEntry): void {
   const lemma = g.lemma.toLowerCase();
-  if (g.name || ch.finished || ch.lookedUp.includes(lemma)) return;
-  ch.lookedUp.push(lemma);
+  if (g.name) return;
+  // An unfinished chapter's lookups are counted when it is finished; after that, right away.
+  if (ch.finished) forgetWord(state, lemma, g.tr);
+  else if (ch.lookedUp.includes(lemma)) return;
+  if (!ch.lookedUp.includes(lemma)) ch.lookedUp.push(lemma);
+  persist();
+}
+
+function recordPeek(ch: Chapter, sid: string): void {
+  if (ch.finished || ch.peeked.includes(sid)) return;
+  ch.peeked.push(sid);
   persist();
 }
 
@@ -1091,6 +1109,7 @@ function sheetHtml(word: string, g: GlossEntry | null, status: string, showSente
 }
 
 async function openWord(el: HTMLElement): Promise<void> {
+  shadow.pause();
   if (player.playing) playerPause(); // give the reader time to look the word up
   let ch = currentChapter();
   const sEl = el.closest<HTMLElement>(".s");
@@ -1144,7 +1163,7 @@ async function openWord(el: HTMLElement): Promise<void> {
 /** Underline every occurrence of a looked-up lemma in the open chapter. */
 function markLooked(ch: Chapter, lemma: string): void {
   const looked = ch.lookedUp.includes(lemma.toLowerCase());
-  document.querySelectorAll<HTMLElement>(".text .w").forEach((w) => {
+  document.querySelectorAll<HTMLElement>(":is(.text, .sh-text) .w").forEach((w) => {
     const g = ch.glossary[formKey(w.textContent ?? "")];
     if (g && g.lemma.toLowerCase() === lemma.toLowerCase()) w.classList.toggle("looked", looked);
   });
@@ -1404,10 +1423,7 @@ document.addEventListener("click", (ev) => {
     case "peek": {
       const ch = currentChapter();
       if (!ch || !sheetCtx) break;
-      if (!ch.finished && !ch.peeked.includes(sheetCtx.sid)) {
-        ch.peeked.push(sheetCtx.sid);
-        persist();
-      }
+      recordPeek(ch, sheetCtx.sid);
       sheet.innerHTML = sheetHtml(sheetCtx.word, ch.glossary[formKey(sheetCtx.word)] ?? null, "", true);
       break;
     }

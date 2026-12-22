@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cefr, finishChapter, learningWords, levelDelta, MAX_LEVEL, MIN_LEVEL, ykiProgress } from "../src/adapt";
+import { cefr, finishChapter, forgetWord, learningWords, levelDelta, MAX_LEVEL, MIN_LEVEL, ykiProgress } from "../src/adapt";
 import { chapter, state } from "./helpers";
 
 describe("levelDelta", () => {
@@ -64,6 +64,23 @@ describe("finishChapter", () => {
     const q = { q: "?", tr: "?", options: ["a", "b", "c"], answer: 1 };
     const ch = chapter("1", ["Aino katsoo ovea."], words, { questions: [q, q, q], answers: [1, 0, 1] });
     expect(finishChapter(state(), ch, "right").quiz).toEqual({ right: 2, total: 3 });
+  });
+});
+
+describe("forgetWord", () => {
+  it("returns a known word to the ones being learned, once", () => {
+    const s = state();
+    s.words.ovi = { tr: "door", seen: 4, lookups: 0, streak: 4, known: true, lastSeen: 1 };
+    forgetWord(s, "ovi", "door");
+    forgetWord(s, "ovi", "door");
+    expect(s.words.ovi).toMatchObject({ known: false, streak: 0, lookups: 1 });
+    expect(learningWords(s).map(([lemma]) => lemma)).toEqual(["ovi"]);
+  });
+
+  it("adds a word that was never counted", () => {
+    const s = state();
+    forgetWord(s, "avain", "key");
+    expect(learningWords(s)).toHaveLength(1);
   });
 });
 
