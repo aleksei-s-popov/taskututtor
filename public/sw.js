@@ -19,13 +19,17 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET" || url.origin !== location.origin || url.pathname.includes("/api/")) return;
 
   const put = (res) => {
-    if (res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
+    if (res.ok) {
+      const copy = res.clone(); // now: once the page has read the answer it can't be copied any more
+      caches.open(CACHE).then((c) => c.put(req, copy));
+    }
     return res;
   };
 
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req)
+      // Ask the server every time: hosts let pages be reused for minutes, which hides a new release.
+      fetch(req, { cache: "no-cache" })
         .then(put)
         .catch(() => caches.match(req).then((hit) => hit || caches.match("./"))),
     );

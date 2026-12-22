@@ -899,6 +899,15 @@ body.shadowing {
   overflow: hidden;
 }
 
+/* the word panel opens over the practice, without the buttons that lead elsewhere */
+body.shadowing #sheet {
+  z-index: 16;
+}
+
+body.shadowing #sheet :is([data-act="player-open"], [data-act="shadow-open"]) {
+  display: none;
+}
+
 .sh-top,
 .sh-foot {
   width: 100%;
@@ -1004,6 +1013,7 @@ body.shadowing {
 
 .sh-text.hidden {
   filter: blur(0.42em);
+  pointer-events: none;
   user-select: none;
 }
 
@@ -1042,8 +1052,12 @@ body.shadowing {
   text-decoration-color: var(--bad);
 }
 
-.sh-tr {
+p.sh-tr {
   color: var(--muted);
+  padding: 6px 0;
+}
+
+.sh-tr {
   margin-bottom: auto;
 }
 

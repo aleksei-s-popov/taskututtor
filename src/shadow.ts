@@ -4,7 +4,8 @@
 //   Listen → Together (with the text) → Shadow (text hidden) → Solo (say it alone, then compare)
 //
 // The first three steps run by themselves, so the learner can keep their eyes and mouth on the
-// phrase. The microphone is only opened in Solo: on phones an open microphone drops all sound to
+// phrase. The voice waits for a tap before each new phrase, so there is time to read it first.
+// The microphone is only opened in Solo: on phones an open microphone drops all sound to
 // call quality, and a recording made over the voice would mostly contain the voice.
 
 import { esc } from "./html";
@@ -20,6 +21,10 @@ interface Options {
   settings: Settings;
   rates: number[];
   onSettings(): void;
+  /** the reader looked this word up in the chapter */
+  isLooked(word: string): boolean;
+  /** the translation of a sentence was revealed */
+  onTranslate(sid: string): void;
   /** every phrase of a sentence has been shadowed */
   onSentence(sid: string): void;
   onClose(sid: string, practised: number): void;
@@ -39,6 +44,7 @@ const STEPS = [
   { name: "Shadow", hint: "Now without the text. Follow the voice like a shadow." },
   { name: "Solo", hint: "Your turn. Say it alone, then compare." },
 ];
+const READ_HINT = "Read it first and tap any word you don't know. Then press play.";
 const SOLO = 3;
 /** Time to breathe between two steps. */
 const BREATH_MS = 1100;
@@ -61,6 +67,7 @@ let step = 0;
 let screen: "intro" | "practice" | "end" = "practice";
 let playing = false;
 let peeking = false;
+let translated = false;
 let solo: Solo = { state: "idle" };
 let voiceProblem = "";
 let practised = new Set<string>();
@@ -151,7 +158,8 @@ function halt(): void {
   run++;
   clearTimeout(timer);
   clearInterval(ticker);
-  if (utterance) speechSynthesis.cancel();
+  // The word panel may be reading something aloud too.
+  if (utterance || speechSynthesis.speaking) speechSynthesis.cancel();
   utterance = null;
   mic?.cancel();
   mic = null;
@@ -202,7 +210,25 @@ function goTo(i: number): void {
   }
   idx = Math.max(0, i);
   voiceMs = 0;
-  playStep(0);
+  step = 0;
+  translated = false;
+  voiceProblem = "";
+  clearSolo();
+  render(); // and wait for the reader to press play
+}
+
+/** Goes quiet while a word is looked up. Keeps the words on screen: one of them was just tapped. */
+export function pause(): void {
+  if (!opts || screen !== "practice") return;
+  halt();
+  if (solo.state === "listening" || solo.state === "starting") clearSolo();
+  const set = (selector: string, html: string) => {
+    const el = root.querySelector(selector);
+    if (el) el.innerHTML = html;
+  };
+  set(".sh-solo", soloHtml());
+  set("[data-sh=toggle]", icon("play", 26));
+  root.querySelector("[data-sh=toggle]")?.setAttribute("aria-label", "Play");
 }
 
 // ---------- solo ----------
@@ -304,7 +330,7 @@ function phraseHtml(text: string): string {
     .map((t) => {
       if (!t.word) return esc(t.text);
       const check = checks?.[n++];
-      return `<span class="sh-w ${check ? `is-${check.status}` : ""}">${esc(t.text)}</span>`;
+      return `<span class="w sh-w ${check ? `is-${check.status}` : opts!.isLooked(t.text) ? "looked" : ""}" data-act="word">${esc(t.text)}</span>`;
     })
     .join("");
 }
@@ -377,9 +403,9 @@ function practiceHtml(): string {
       <ol class="sh-steps">
         ${STEPS.map((s, i) => `<li><button data-sh="step" data-step="${i}" class="${i < step ? "past" : ""}" ${i === step ? 'aria-current="step"' : ""}>${s.name}</button></li>`).join("")}
       </ol>
-      <p class="hint" role="status">${STEPS[step].hint}</p>
-      <p class="sh-text ${hidden ? "hidden" : ""}" lang="fi" ${hidden ? 'aria-hidden="true"' : ""}>${phraseHtml(p.text)}</p>
-      <p class="sh-tr">${esc(p.tr)}</p>
+      <p class="hint" role="status">${step === 0 && !playing ? READ_HINT : STEPS[step].hint}</p>
+      <p class="s sh-text ${hidden ? "hidden" : ""}" data-sid="${p.sid}" lang="fi" ${hidden ? 'aria-hidden="true"' : ""}>${phraseHtml(p.text)}</p>
+      ${translated ? `<p class="sh-tr">${esc(p.tr)}</p>` : `<button class="link sh-tr" data-sh="translate">Show translation</button>`}
       ${step === 2 ? `<button class="link" data-sh="peek">${peeking ? "Hide the text" : "Show the text"}</button>` : ""}
       ${voiceProblem || lacksFinnish() ? `<p class="sh-warn">${esc(voiceProblem || "This device has no Finnish voice, so the pronunciation will be wrong. Add Finnish in your device's text-to-speech settings.")}</p>` : ""}
       ${step === SOLO ? `<div class="sh-solo">${soloHtml()}</div>` : ""}
@@ -407,6 +433,7 @@ function introHtml(): string {
         <li><b>Shadow:</b> speak along with the text hidden.</li>
         <li><b>Solo:</b> say it alone and compare yourself with the voice.</li>
       </ol>
+      <p>The voice waits before each new phrase, so read it first. <b>Tap a word</b> you have forgotten to see its meaning.</p>
       <p class="hint">Mumbling at first is fine: keep up with the voice rather than getting every sound right. It works best with headphones, on a chapter you have already read, for about ten minutes a day.</p>
       <button class="btn primary wide" data-sh="begin">Start</button>
       <button class="btn ghost" data-sh="close">Back to the story</button>
@@ -516,6 +543,16 @@ root.addEventListener("click", (ev) => {
       root.querySelector(".sh-text")!.classList.toggle("hidden", !peeking);
       root.querySelector(".sh-text")!.setAttribute("aria-hidden", String(!peeking));
       break;
+    case "translate": {
+      // Without a redraw too.
+      translated = true;
+      opts.onTranslate(list[idx].sid);
+      const p = document.createElement("p");
+      p.className = "sh-tr";
+      p.textContent = list[idx].tr;
+      el.replaceWith(p);
+      break;
+    }
     case "rate":
       settings.listenRate = rates[(rates.indexOf(settings.listenRate) + 1) % rates.length];
       onSettings();
@@ -555,7 +592,10 @@ root.addEventListener("click", (ev) => {
 });
 
 document.addEventListener("keydown", (ev) => {
-  if (opts && ev.key === "Escape") close();
+  if (!opts || ev.key !== "Escape") return;
+  const panel = document.querySelector<HTMLElement>('#sheet.open [data-act="close-sheet"]');
+  if (panel) panel.click();
+  else close();
 });
 
 document.addEventListener("visibilitychange", () => {

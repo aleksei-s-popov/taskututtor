@@ -101,6 +101,18 @@ export function finishChapter(state: State, ch: Chapter, feedback: Feedback): Ch
   return { delta: ch.levelDelta, lookupRate, uniqueWords: lemmas.size, lookedUp: lookedCount, newlyKnown, quiz };
 }
 
+/**
+ * A word looked up in a chapter that was already finished (say, while shadowing it): it has been
+ * forgotten, so it goes back to the words being learned. Repeated taps count once.
+ */
+export function forgetWord(state: Pick<State, "words">, lemma: string, tr: string): void {
+  const w = (state.words[lemma] ??= { tr, seen: 0, lookups: 0, streak: 0, known: false, lastSeen: 0 });
+  if (w.known || w.streak || !w.lookups) w.lookups++;
+  w.known = false;
+  w.streak = 0;
+  w.lastSeen = Date.now();
+}
+
 /** Words the reader is still learning: looked up and not yet known. Most recent first. */
 export function learningWords(state: Pick<State, "words">): [string, State["words"][string]][] {
   return Object.entries(state.words)
