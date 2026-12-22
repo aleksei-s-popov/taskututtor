@@ -879,6 +879,297 @@ body:has(#player.open) .page {
   padding-bottom: calc(200px + env(safe-area-inset-bottom));
 }
 
+/* ---------- shadowing ---------- */
+
+#shadow {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  background: var(--bg);
+  display: none;
+  flex-direction: column;
+  outline: none;
+}
+
+#shadow.open {
+  display: flex;
+}
+
+body.shadowing {
+  overflow: hidden;
+}
+
+.sh-top,
+.sh-foot {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sh-top {
+  padding: calc(6px + env(safe-area-inset-top)) 20px 6px 8px;
+}
+
+.sh-top small {
+  font-variant-numeric: tabular-nums;
+}
+
+.sh-top progress {
+  appearance: none;
+  flex: 1;
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.sh-top progress::-webkit-progress-bar {
+  background: var(--line);
+}
+
+.sh-top progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.sh-top progress::-moz-progress-bar {
+  background: var(--accent);
+}
+
+.sh-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sh-main > * {
+  flex-shrink: 0;
+}
+
+.sh-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.sh-steps button {
+  appearance: none;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  border-top: 3px solid var(--line);
+  background: none;
+  color: var(--muted);
+  font: 600 14px/1.2 var(--sans);
+  cursor: pointer;
+}
+
+.sh-steps button.past {
+  border-color: var(--accent);
+}
+
+.sh-steps button[aria-current] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sh-steps button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sh-text {
+  /* the same place in every step, so the eyes can stay on it */
+  margin-top: clamp(0px, 9vh - 40px, 80px);
+  font-family: var(--serif);
+  font-size: calc(var(--read-size) * 1.45);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  transition: filter 0.2s;
+}
+
+.sh-text.hidden {
+  filter: blur(0.42em);
+  user-select: none;
+}
+
+.sh-w {
+  border-radius: 4px;
+  transition: background 0.12s;
+}
+
+.sh-w.said {
+  color: var(--accent);
+}
+
+.sh-w.now {
+  color: var(--accent);
+  background: var(--tint);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+
+.sh-w:is(.is-ok, .is-length, .is-close, .is-missed) {
+  text-decoration: underline 2px;
+  text-underline-offset: 6px;
+}
+
+.sh-w.is-ok {
+  text-decoration-color: var(--good);
+}
+
+.sh-w:is(.is-length, .is-close) {
+  text-decoration-style: wavy;
+  text-decoration-color: var(--bad);
+}
+
+.sh-w.is-missed {
+  color: var(--muted);
+  text-decoration-style: dotted;
+  text-decoration-color: var(--bad);
+}
+
+.sh-tr {
+  color: var(--muted);
+  margin-bottom: auto;
+}
+
+.sh-main > .link {
+  align-self: flex-start;
+}
+
+.sh-warn {
+  border-left: 2px solid var(--bad);
+  padding-left: 12px;
+  font-size: 15px;
+}
+
+.sh-solo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 150px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  font-size: 15px;
+}
+
+.sh-solo ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sh-solo li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.sh-solo li .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+}
+
+.sh-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.sh-mic {
+  appearance: none;
+  border: 0;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--bad);
+  color: var(--surface);
+  cursor: pointer;
+  /* the ring follows the loudness of the voice */
+  box-shadow: 0 0 0 calc(4px + var(--level, 0) * 26px) color-mix(in srgb, var(--bad) 22%, transparent);
+  transition: box-shadow 0.08s;
+}
+
+.sh-mic.checking {
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--bad) 22%, transparent);
+}
+
+.sh-foot {
+  gap: 8px;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding: 10px 20px calc(12px + env(safe-area-inset-bottom));
+  min-height: 82px;
+}
+
+.sh-foot .btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+.sh-foot > :first-child {
+  margin-right: auto;
+}
+
+.sh-foot .play {
+  background: var(--accent);
+  color: var(--accent-ink);
+  width: 60px;
+  height: 60px;
+}
+
+.sh-card {
+  justify-content: center;
+}
+
+.sh-card h2 {
+  font-family: var(--serif);
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ink);
+}
+
+.sh-card ol {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.sh-card li {
+  margin-bottom: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-text,
+  .sh-w,
+  .sh-mic {
+    transition: none;
+  }
+}
+
 /* ---------- words list ---------- */
 
 .words {

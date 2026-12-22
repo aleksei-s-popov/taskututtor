@@ -12,7 +12,7 @@ publish it on the landing site before letting readers in.
 
 - **Account:** your email address and sign-in sessions are handled by Clerk, our sign-in provider.
 - **Your reading:** the stories written for you, your reading level, the words you looked up and
-  which words you are treated as knowing, your answers to chapter questions, and your settings.
+  which words you are treated as knowing, which sentences you practised aloud, your answers to chapter questions, and your settings.
   Stored on Cloudflare (database and file storage) so that it follows you between devices.
 - **Illustrations** generated for your chapters, stored the same way.
 - **Backups:** a weekly copy of the database, kept for about three months.
@@ -23,6 +23,16 @@ To write your chapters, word lists, dictionary entries and illustrations, the se
 prompts to AI models through OpenRouter. These prompts contain your reading level, your stated
 interests, the words you are learning and the story so far. They do not contain your name or
 email address.
+
+## Your voice
+
+Shadowing practice can use the microphone, only after the reader taps a button for it.
+
+- **Record and compare:** the recording is kept in the device's memory, played back, and dropped
+  when the reader moves on. It is never stored or sent to the service.
+- **Check my words** (off until the reader agrees): the browser sends the speech to its own speech
+  service, usually run by the browser's maker (Google, Apple or Microsoft). The app receives only
+  the recognised text, uses it on the device, and does not store it or send it on.
 
 ## Usage data
 

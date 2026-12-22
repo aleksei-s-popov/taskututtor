@@ -36,6 +36,8 @@ export interface Chapter {
   lookedUp: string[];
   /** "p.s" ids of sentences whose translation was revealed */
   peeked: string[];
+  /** "p.s" ids of sentences practised by speaking along */
+  shadowed?: string[];
   finished: boolean;
   feedback?: Feedback;
   levelDelta?: number;
@@ -118,6 +120,10 @@ export interface Settings {
   /** listening: seconds of silence after each sentence; 0 = wait for the reader to tap next */
   listenGap: number;
   listenRate: number;
+  /** the explanation of shadowing has been shown on this device */
+  shadowIntro?: boolean;
+  /** agreed on this device to the browser's speech service checking spoken words */
+  speechCheck?: boolean;
   /** which generation of default models this install has been moved to */
   modelDefaults?: number;
   /** illustrate each new chapter (needs an OpenRouter key) */

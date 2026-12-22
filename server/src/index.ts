@@ -45,7 +45,7 @@ interface Profile {
 const DEFAULT_PROFILE: Profile = { level: 1, lang: "English", interests: "", yki: true, illustrations: false, words: {} };
 
 /** Reader-owned fields of a chapter that the app may change; the rest is written by the server. */
-const PROGRESS_FIELDS = ["lookedUp", "peeked", "answers", "finished", "feedback", "levelDelta", "glossary"] as const;
+const PROGRESS_FIELDS = ["lookedUp", "peeked", "shadowed", "answers", "finished", "feedback", "levelDelta", "glossary"] as const;
 
 /** What a reader can report from inside the app. */
 const REPORT_CATEGORIES = ["finnish", "translation", "content", "bug", "other"];

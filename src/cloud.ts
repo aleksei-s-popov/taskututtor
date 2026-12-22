@@ -19,7 +19,7 @@ export const cloudAvailable = !!RAW_API && (!!CLERK_KEY || !!DEV_USER);
 const SYNCED: (keyof Settings)[] = ["onboarded", "lang", "level", "interests", "yki", "fontSize", "listenGap", "listenRate", "illustrations"];
 
 /** Chapter fields the reader changes; everything else is written by the server. */
-const PROGRESS: (keyof Chapter)[] = ["lookedUp", "peeked", "answers", "finished", "feedback", "levelDelta", "glossary"];
+const PROGRESS: (keyof Chapter)[] = ["lookedUp", "peeked", "shadowed", "answers", "finished", "feedback", "levelDelta", "glossary"];
 
 interface ClerkLike {
   load(): Promise<void>;
