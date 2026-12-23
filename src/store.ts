@@ -129,6 +129,10 @@ export interface Settings {
   /** illustrate each new chapter (needs an OpenRouter key) */
   illustrations: boolean;
   imageModel: string;
+  /** chapters are read by an AI voice instead of the device's (needs an OpenRouter key) */
+  expressive?: boolean;
+  /** ElevenLabs voice id; empty = the default one */
+  voiceId?: string;
 }
 
 export interface State {
