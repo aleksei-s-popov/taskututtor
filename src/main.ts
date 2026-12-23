@@ -9,6 +9,7 @@ import { identify, initAnalytics, resetIdentity, track } from "./analytics";
 import * as cloud from "./cloud";
 import { cacheCard, cachedCard, wiktionaryCard, type DictCard } from "./dict";
 import { compress, deleteImage, getImage, putImage } from "./images";
+import * as narration from "./narration";
 import { sampleSeries } from "./sample";
 import * as shadow from "./shadow";
 import { applyChapter } from "./story";
@@ -172,9 +173,31 @@ function currentChapter(): Chapter | undefined {
   return view.name === "reader" ? currentSeries()?.chapters[view.idx] : undefined;
 }
 
-function speak(text: string): void {
+/** The expressive voice failed since listening was last started, so the device's voice reads for now. */
+let narrationDown = false;
+const narrating = () => !inCloud() && !!state.settings.expressive && !!state.settings.orKey && !narrationDown;
+
+function narrationFailed(e: unknown): string {
+  narrationDown = true;
+  return `${friendlyError(e)} Your device's voice is reading instead.`;
+}
+
+narration.whenStandby(() => toast("The voice you chose is no longer available, so Sarah is reading. Pick another one in Settings."));
+
+let speaking = 0;
+/** Reads a word or sentence aloud. A sentence of the open chapter uses its recording if there is one. */
+async function speak(text: string, sid?: string): Promise<void> {
   if (!("speechSynthesis" in window)) return toast("This browser can't read text aloud.");
   speechSynthesis.cancel();
+  narration.stop();
+  const mine = ++speaking;
+  const ch = currentChapter();
+  if (sid && ch && narrating()) {
+    narration.unlock();
+    const clip = await narration.clip(state, ch, sid, { storedOnly: true }).catch(() => null);
+    if (mine !== speaking) return;
+    if (clip) return narration.play(clip, 0.85, null, () => undefined, () => undefined);
+  }
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "fi-FI";
   u.rate = 0.85;
@@ -489,9 +512,9 @@ function settingsView(): string {
       </label>
       ${
         !inCloud() && s.provider === "anthropic"
-          ? `<label class="field">OpenRouter API key <span class="opt">for illustrations</span>
+          ? `<label class="field">OpenRouter API key <span class="opt">for illustrations and the expressive voice</span>
         <input name="orKey" class="secret" type="text" placeholder="sk-or-…" value="${esc(s.orKey)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-        <small>Pictures are painted through <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter</a>, even when stories come from Anthropic.</small>
+        <small>Pictures and voices are made through <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter</a>, even when stories come from Anthropic.</small>
       </label>`
           : ""
       }
@@ -503,13 +526,29 @@ function settingsView(): string {
         <datalist id="image-models">${IMAGE_MODELS.map((m) => `<option value="${m.id}">${m.label}</option>`).join("")}</datalist>
       </label>`
       }
+      ${
+        inCloud()
+          ? ""
+          : `<h2>Voice</h2>
+      <label class="check">
+        <input type="checkbox" name="expressive" ${s.expressive ? "checked" : ""}>
+        <span><b>Expressive voice</b><small>An AI voice by ElevenLabs reads chapters with feeling, in listening and shadowing. Your OpenRouter credit pays for it: very roughly 15 cents for an A2 chapter, up to 50 cents for the longest. Each part is made when you first listen to it and kept on this device, so hearing it again is free.</small></span>
+      </label>
+      <label class="field">Narrator
+        <select name="voiceId">${[...narration.VOICES, ...(s.voiceId && !narration.VOICES.some((v) => v.id === s.voiceId) ? [{ id: s.voiceId, label: s.voiceId }] : [])]
+          .map((v) => `<option value="${esc(v.id)}" ${v.id === s.voiceId ? "selected" : ""}>${esc(v.label)}</option>`)
+          .join("")}</select>
+      </label>
+      <button class="btn small" type="button" data-act="try-voice">${icon("volume", 18)} Hear this voice</button>
+      <p class="hint">A sample costs about half a cent. A chapter is recorded again if you change the narrator.</p>`
+      }
       <button class="btn primary wide" type="submit">Save</button>
     </form>
     ${
       inCloud()
         ? ""
         : `    <h2>Your data</h2>
-    <p class="hint">Everything is stored on this device only. Export a backup before clearing browser data or switching phones (illustrations are not included — they can be regenerated).</p>
+    <p class="hint">Everything is stored on this device only. Export a backup before clearing browser data or switching phones (illustrations and voice recordings are not included).</p>
     <div class="row">
       <button class="btn" data-act="export">Export backup</button>
       <label class="btn">Import backup<input type="file" accept="application/json" data-import hidden></label>
@@ -632,6 +671,8 @@ const player = document.getElementById("player")! as HTMLElement & {
   /** the current sentence has been read out in full */
   done?: boolean;
   timer?: number;
+  /** the expressive voice is still being recorded */
+  preparing?: boolean;
   /** bumped on every action so callbacks of cancelled speech are ignored */
   run: number;
 };
@@ -663,7 +704,7 @@ function renderPlayer(): void {
       <button class="icon" data-act="player-close" aria-label="Close player">${icon("close", 22)}</button>
     </div>
     <div class="player-opts">
-      <small>${player.idx + 1} / ${total}</small>
+      <small role="status">${player.preparing ? "Preparing the voice…" : `${player.idx + 1} / ${total}`}</small>
       <button class="btn small" data-act="player-gap">${gap ? `Pause ${gap} s` : "Wait for me"}</button>
       <button class="btn small" data-act="player-rate">Speed ${state.settings.listenRate}×</button>
     </div>`;
@@ -683,9 +724,8 @@ function playerPlay(idx: number): void {
   const ch = currentChapter();
   if (!ch) return;
   const order = playerOrder(ch);
-  clearTimeout(player.timer);
-  speechSynthesis.cancel();
-  const run = ++player.run;
+  playerStop();
+  const run = player.run;
   if (idx >= order.length) {
     // End of the chapter: keep the bar, stop on the last sentence.
     player.playing = false;
@@ -698,10 +738,7 @@ function playerPlay(idx: number): void {
   player.playing = true;
   player.done = false;
   const [pi, si] = order[player.idx].split(".").map(Number);
-  const u = new SpeechSynthesisUtterance(ch.paragraphs[pi][si].fi);
-  u.lang = "fi-FI";
-  u.rate = state.settings.listenRate;
-  u.onend = () => {
+  const finished = () => {
     if (run !== player.run) return;
     player.done = true;
     const gap = state.settings.listenGap;
@@ -712,33 +749,89 @@ function playerPlay(idx: number): void {
       renderPlayer();
     }
   };
-  u.onerror = () => {
-    if (run !== player.run) return;
-    player.playing = false;
-    renderPlayer();
+  const deviceVoice = () => {
+    const u = new SpeechSynthesisUtterance(ch.paragraphs[pi][si].fi);
+    u.lang = "fi-FI";
+    u.rate = state.settings.listenRate;
+    u.onend = finished;
+    u.onerror = () => {
+      if (run !== player.run) return;
+      player.playing = false;
+      renderPlayer();
+    };
+    speechSynthesis.speak(u);
   };
   playerMark(ch);
   renderPlayer();
-  speechSynthesis.speak(u);
+  if (!narrating()) return deviceVoice();
+
+  const failed = (e: unknown) => {
+    if (run !== player.run) return;
+    clearTimeout(player.timer);
+    player.preparing = false;
+    toast(narrationFailed(e));
+    renderPlayer();
+    deviceVoice();
+  };
+  player.timer = window.setTimeout(() => {
+    player.preparing = true;
+    renderPlayer();
+  }, 250);
+  narration
+    .clip(state, ch, order[player.idx])
+    .then((clip) => {
+      if (run !== player.run) return clip ? URL.revokeObjectURL(clip.url) : undefined;
+      clearTimeout(player.timer);
+      if (player.preparing) {
+        player.preparing = false;
+        renderPlayer();
+      }
+      if (!clip) return deviceVoice();
+      narration.play(clip, state.settings.listenRate, null, finished, () => failed(new Error("The recording couldn't be played.")));
+    })
+    .catch(failed);
+}
+
+/** Silences whatever is being read or prepared. */
+function playerStop(): void {
+  clearTimeout(player.timer);
+  player.run++;
+  player.preparing = false;
+  speaking++;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  narration.stop();
 }
 
 function playerPause(): void {
-  clearTimeout(player.timer);
-  player.run++;
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  playerStop();
   player.playing = false;
   renderPlayer();
 }
 
 function playerClose(): void {
-  clearTimeout(player.timer);
-  player.run++;
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  playerStop();
   player.active = false;
   player.playing = false;
   player.idx = 0;
   document.querySelector(".s.speaking")?.classList.remove("speaking");
   renderPlayer();
+}
+
+/** Plays a sample of the voice chosen in the Settings form, before it is saved. */
+async function trySelectedVoice(button: HTMLButtonElement): Promise<void> {
+  const f = new FormData(button.closest("form")!);
+  const orKey = String(f.get("orKey") ?? state.settings.orKey).replace(/\s+/g, "");
+  if (!orKey) return toast("The expressive voice needs an OpenRouter key. Add one above.");
+  narration.unlock();
+  button.disabled = true;
+  try {
+    const clip = await narration.tryVoice({ ...state, settings: { ...state.settings, orKey, voiceId: String(f.get("voiceId") ?? "").trim() } });
+    if (view.name === "settings") narration.play(clip, 1, null, () => undefined, () => toast("The sample couldn't be played."));
+  } catch (e) {
+    toast(friendlyError(e));
+  } finally {
+    button.disabled = false;
+  }
 }
 
 // ---------- shadowing (speaking along) ----------
@@ -756,6 +849,7 @@ function openShadow(from?: string): void {
   const order = playerOrder(ch);
   playerClose();
   closeSheet();
+  narrationDown = false;
   track("shadowing_started", { chapter_number: view.idx + 1 });
   shadow.open({
     sentences: order.map((sid) => {
@@ -764,6 +858,8 @@ function openShadow(from?: string): void {
     }),
     from: from ?? order.find((sid) => !ch.shadowed?.includes(sid)) ?? order[0],
     settings: state.settings,
+    narrate: narrating() ? (sid, words) => narration.clip(state, ch, sid, { words }) : undefined,
+    onNarrateError: narrationFailed,
     rates: RATES,
     onSettings: persist,
     isLooked: (word) => {
@@ -1100,7 +1196,7 @@ function sheetHtml(word: string, g: GlossEntry | null, status: string, showSente
     ${showSentence ? `<p class="sent-tr">${esc(ctx.sentence.tr)}</p>` : ""}
     <div id="dict">${dictHtml()}</div>
     <div class="sheet-actions">
-      <button class="btn small" data-act="speak" data-text="${esc(ctx.sentence.fi)}">${icon("volume", 18)} Listen</button>
+      <button class="btn small" data-act="speak" data-text="${esc(ctx.sentence.fi)}" data-sid="${ctx.sid}">${icon("volume", 18)} Listen</button>
       <button class="btn small" data-act="player-open">${icon("play", 16)} Play from here</button>
       <button class="btn small" data-act="shadow-open">${icon("shadow", 18)} Shadowing</button>
       ${showSentence ? "" : `<button class="btn small" data-act="peek">Translate sentence</button>`}
@@ -1268,6 +1364,7 @@ document.addEventListener("click", (ev) => {
     return;
   }
   const d = el.dataset;
+  if (d.act?.startsWith("player-") && narrating()) narration.unlock();
   switch (d.act) {
     case "nav":
       ev.preventDefault();
@@ -1294,6 +1391,7 @@ document.addEventListener("click", (ev) => {
         for (const c of s.chapters) {
           artCache.delete(c.id);
           if (c.hasImage) void deleteImage(c.id);
+          void narration.deleteNarration(c.id);
         }
         state.series = state.series.filter((x) => x.id !== d.id);
         persist();
@@ -1354,6 +1452,7 @@ document.addEventListener("click", (ev) => {
       // Start from the sentence of the open word, if there is one.
       const from = sheetCtx ? playerOrder(ch).indexOf(sheetCtx.sid) : -1;
       closeSheet();
+      narrationDown = false;
       if (!player.active) track("listening_started", { chapter_number: view.name === "reader" ? view.idx + 1 : 0 });
       playerPlay(from >= 0 ? from : player.active ? player.idx : 0);
       break;
@@ -1392,8 +1491,11 @@ document.addEventListener("click", (ev) => {
     case "player-close":
       playerClose();
       break;
+    case "try-voice":
+      void trySelectedVoice(el as HTMLButtonElement);
+      break;
     case "speak":
-      speak(d.text ?? "");
+      void speak(d.text ?? "", d.sid);
       break;
     case "dict-all":
       if (sheetCtx?.dict) {
@@ -1539,6 +1641,11 @@ document.addEventListener("submit", (ev) => {
       s.fontSize = Number(f.get("fontSize")) || s.fontSize;
       s.illustrations = f.has("illustrations");
       if (f.has("imageModel")) s.imageModel = text("imageModel") || IMAGE_MODELS[0].id;
+      if (!inCloud()) {
+        s.expressive = f.has("expressive");
+        if (f.has("voiceId")) s.voiceId = text("voiceId");
+        if (s.expressive && !s.orKey) switched = "The expressive voice needs an OpenRouter key — add one above.";
+      }
       if (!inCloud() && s.illustrations && !s.orKey) switched = "Illustrations need an OpenRouter key — add one above.";
       toast(switched || "Saved");
     } else {

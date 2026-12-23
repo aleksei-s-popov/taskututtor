@@ -12,6 +12,7 @@ import { esc } from "./html";
 import { icon } from "./icons";
 import { canRecognise, canRecord, recognise, record, type MicSession, type Recording } from "./mic";
 import { checkSpeech, phrases, type WordCheck } from "./shadow-text";
+import * as narration from "./narration";
 import { tokenize, type Sentence, type Settings } from "./store";
 
 interface Options {
@@ -19,6 +20,10 @@ interface Options {
   /** id of the sentence to start from */
   from: string;
   settings: Settings;
+  /** gives a phrase in the expressive voice; left out when the device's own voice reads */
+  narrate?(sid: string, words: { from: number; count: number }): Promise<narration.Clip | null>;
+  /** the expressive voice failed; returns what to tell the reader */
+  onNarrateError(e: unknown): string;
   rates: number[];
   onSettings(): void;
   /** the reader looked this word up in the chapter */
@@ -34,6 +39,8 @@ interface Phrase {
   sid: string;
   text: string;
   tr: string;
+  /** which words of the sentence it holds */
+  words: { from: number; count: number };
   /** closes its sentence */
   last: boolean;
 }
@@ -66,6 +73,8 @@ let idx = 0;
 let step = 0;
 let screen: "intro" | "practice" | "end" = "practice";
 let playing = false;
+/** the expressive voice is still being recorded */
+let preparing = false;
 let peeking = false;
 let translated = false;
 let solo: Solo = { state: "idle" };
@@ -95,7 +104,53 @@ function finnishVoice(): SpeechSynthesisVoice | undefined {
 
 const lacksFinnish = () => speechSynthesis.getVoices().length > 0 && !finnishVoice();
 
-/** Says `text`, reporting the word being spoken, and calls `done` with how long it took. */
+/** Says the current phrase in the expressive voice if that is on, otherwise in the device's. */
+async function sayPhrase(done: (ms: number) => void): Promise<void> {
+  const p = list[idx];
+  const rate = opts!.settings.listenRate;
+  if (!opts!.narrate) return say(p.text, rate, markWord, done);
+  const mine = run;
+  timer = window.setTimeout(() => {
+    preparing = true;
+    render();
+  }, 250);
+  let clip: narration.Clip | null = null;
+  let problem: unknown;
+  try {
+    clip = await opts!.narrate(p.sid, p.words);
+  } catch (e) {
+    problem = e;
+  }
+  if (mine !== run) {
+    if (clip) URL.revokeObjectURL(clip.url);
+    return;
+  }
+  clearTimeout(timer);
+  const deviceVoice = (e?: unknown) => {
+    if (e) {
+      // Not tried again until shadowing is reopened, so a failing service isn't asked for every phrase.
+      opts!.narrate = undefined;
+      voiceProblem = opts!.onNarrateError(e);
+      render();
+    }
+    say(p.text, rate, markWord, done);
+  };
+  if (preparing) {
+    preparing = false;
+    render();
+  }
+  if (!clip) return deviceVoice(problem);
+  const started = performance.now();
+  narration.play(
+    clip,
+    rate,
+    markWord,
+    () => mine === run && done(performance.now() - started),
+    () => mine === run && deviceVoice(new Error("The recording couldn't be played.")),
+  );
+}
+
+/** Says `text` in the device's voice, reporting the word being spoken, and calls `done` with how long it took. */
 function say(text: string, rate: number, onWord: ((i: number) => void) | null, done: (ms: number) => void): void {
   const mine = run;
   const words = wordStarts(text);
@@ -160,6 +215,8 @@ function halt(): void {
   clearInterval(ticker);
   // The word panel may be reading something aloud too.
   if (utterance || speechSynthesis.speaking) speechSynthesis.cancel();
+  narration.stop();
+  preparing = false;
   utterance = null;
   mic?.cancel();
   mic = null;
@@ -183,7 +240,7 @@ function playStep(s: number): void {
   playing = true;
   render();
   const mine = run;
-  say(list[idx].text, opts!.settings.listenRate, markWord, (ms) => {
+  void sayPhrase((ms) => {
     voiceMs = ms;
     markWord(Infinity);
     if (step === 2) finishedShadowing();
@@ -226,6 +283,7 @@ export function pause(): void {
     const el = root.querySelector(selector);
     if (el) el.innerHTML = html;
   };
+  set("[role=status]", hintText());
   set(".sh-solo", soloHtml());
   set("[data-sh=toggle]", icon("play", 26));
   root.querySelector("[data-sh=toggle]")?.setAttribute("aria-label", "Play");
@@ -287,7 +345,7 @@ function playVoice(then?: () => void): void {
   halt();
   playing = true;
   render();
-  say(list[idx].text, opts!.settings.listenRate, markWord, () => {
+  void sayPhrase(() => {
     playing = false;
     if (then) then();
     else render();
@@ -389,6 +447,11 @@ function soloHtml(): string {
   }
 }
 
+function hintText(): string {
+  if (preparing) return "Preparing the voice. This takes a moment the first time.";
+  return step === 0 && !playing ? READ_HINT : STEPS[step].hint;
+}
+
 function practiceHtml(): string {
   const p = list[idx];
   const hidden = step === 2 && !peeking;
@@ -403,11 +466,11 @@ function practiceHtml(): string {
       <ol class="sh-steps">
         ${STEPS.map((s, i) => `<li><button data-sh="step" data-step="${i}" class="${i < step ? "past" : ""}" ${i === step ? 'aria-current="step"' : ""}>${s.name}</button></li>`).join("")}
       </ol>
-      <p class="hint" role="status">${step === 0 && !playing ? READ_HINT : STEPS[step].hint}</p>
+      <p class="hint" role="status">${hintText()}</p>
       <p class="s sh-text ${hidden ? "hidden" : ""}" data-sid="${p.sid}" lang="fi" ${hidden ? 'aria-hidden="true"' : ""}>${phraseHtml(p.text)}</p>
       ${translated ? `<p class="sh-tr">${esc(p.tr)}</p>` : `<button class="link sh-tr" data-sh="translate">Show translation</button>`}
       ${step === 2 ? `<button class="link" data-sh="peek">${peeking ? "Hide the text" : "Show the text"}</button>` : ""}
-      ${voiceProblem || lacksFinnish() ? `<p class="sh-warn">${esc(voiceProblem || "This device has no Finnish voice, so the pronunciation will be wrong. Add Finnish in your device's text-to-speech settings.")}</p>` : ""}
+      ${voiceProblem || (!opts!.narrate && lacksFinnish()) ? `<p class="sh-warn">${esc(voiceProblem || "This device has no Finnish voice, so the pronunciation will be wrong. Add Finnish in your device's text-to-speech settings.")}</p>` : ""}
       ${step === SOLO ? `<div class="sh-solo">${soloHtml()}</div>` : ""}
     </main>
     <footer class="sh-foot">
@@ -466,7 +529,12 @@ export function open(o: Options): void {
   opts = o;
   list = o.sentences.flatMap((s) => {
     const parts = phrases(s.fi);
-    return parts.map((text, i) => ({ sid: s.sid, text, tr: s.tr, last: i === parts.length - 1 }));
+    let from = 0;
+    return parts.map((text, i) => {
+      const words = { from, count: wordStarts(text).length };
+      from += words.count;
+      return { sid: s.sid, text, tr: s.tr, words, last: i === parts.length - 1 };
+    });
   });
   if (!list.length) return;
   practised = new Set();
@@ -505,6 +573,7 @@ export function close(): void {
 root.addEventListener("click", (ev) => {
   const el = (ev.target as HTMLElement).closest<HTMLElement>("[data-sh]");
   if (!el || !opts) return;
+  if (opts.narrate) narration.unlock();
   const { settings, rates, onSettings } = opts;
   switch (el.dataset.sh) {
     case "begin":

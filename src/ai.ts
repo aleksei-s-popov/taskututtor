@@ -3,6 +3,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import type { DictCard } from "./dict";
+import { CUES_SCHEMA, cuesPrompt, parseCues, type TimedWord } from "./narration-text";
 import { formKey, tokenize, type Chapter, type GlossEntry, type Series, type State } from "./store";
 import {
   applyGlossary,
@@ -317,6 +318,49 @@ export async function generateIllustration(state: State, series: Series, ch: Cha
     if (img?.ok) return blobToDataUrl(await img.blob());
   }
   throw new Error(json?.error?.message ? `Illustration failed: ${json.error.message}` : "The image model returned no picture. Try again or pick another image model in Settings.");
+}
+
+// ---------- expressive voice (OpenRouter Speech API) ----------
+
+const OPENROUTER_SPEECH_URL = "https://openrouter.ai/api/v1/audio/speech";
+const SPEECH_MODEL = "elevenlabs/eleven-v4";
+
+/** Reads `text` aloud in Finnish. Returns the sound file (MP3) and when each word is spoken. */
+export async function generateSpeech(state: State, text: string, voice: string): Promise<{ audio: ArrayBuffer; words: TimedWord[] }> {
+  const res = await openRouterRequest(
+    state,
+    {
+      input: text,
+      voice,
+      response_format: "mp3",
+      timestamp_granularities: ["word"],
+      provider: { options: { elevenlabs: { language_code: "fi" } } },
+    },
+    undefined,
+    OPENROUTER_SPEECH_URL,
+    SPEECH_MODEL,
+  );
+  const json = await res.json().catch(() => null);
+  if (!json?.audio || !Array.isArray(json.words)) throw new Error("The voice service sent no audio. Please try again.");
+  const bytes = Uint8Array.from(atob(json.audio), (c) => c.charCodeAt(0));
+  return { audio: bytes.buffer, words: json.words };
+}
+
+/** Has the cheap glossary model decide which sentences of a chapter need an acting cue. */
+export async function generateCues(state: State, ch: Chapter): Promise<string[]> {
+  const res = await openRouterRequest(
+    state,
+    {
+      reasoning: { effort: "low" },
+      response_format: { type: "json_schema", json_schema: { name: "cues", strict: true, schema: CUES_SCHEMA } },
+      messages: [{ role: "user", content: cuesPrompt(ch) }],
+    },
+    AbortSignal.timeout(20000),
+    OPENROUTER_URL,
+    state.settings.orGlossModel || state.settings.orModel,
+  );
+  const json = await res.json();
+  return parseCues(String(json?.choices?.[0]?.message?.content ?? ""), ch.paragraphs.flat().length);
 }
 
 // ---------- dictionary card fallback (when Wiktionary has no entry) ----------

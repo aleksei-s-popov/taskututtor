@@ -69,6 +69,12 @@ in your browser; the key is sent only to the provider you chose.
   from the series is attached as a visual reference. Tap **↻ Regenerate illustration** under a picture
   to get a new one, or **🎨 Illustrate this chapter** on chapters that have none. Pictures are made
   through OpenRouter (an OpenRouter key is needed even if stories come from Anthropic).
+- **Expressive voice (optional):** turn it on in Settings to have an AI voice (ElevenLabs v4, through
+  your OpenRouter key) read chapters with feeling, in listening and shadowing. The cheap glossary
+  model first picks the sentences that need an acting cue, such as a whisper. A chapter is recorded in
+  parts of about a minute, each made when you first listen to it and kept on the device, so
+  repeats are free and work offline. At $80 per million characters an A2 chapter costs very roughly
+  15 cents. If a recording can't be made, the device's own voice reads instead.
 - **Words:** the *learning* tile on the home screen lists the words you looked up. They come back
   in later chapters; mark any you already know.
 - **Settings (⚙):** change provider, key and model, translation language, interests, text size,
